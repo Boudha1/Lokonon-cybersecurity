@@ -1,0 +1,61 @@
+
+name: IndexNow SEO
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'index.html'
+      - 'sitemap.xml'
+      - 'robots.txt'
+      - 'assets/**'
+      - 'styles.css'
+      - 'script.js'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: indexnow-production
+  cancel-in-progress: true
+
+jobs:
+  notify-indexnow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Wait for Cloudflare deployment
+        run: sleep 120
+
+      - name: Verify IndexNow key
+        run: |
+          KEY="8eba072d7698496d9f9f2d01d0465c47"
+          SITE="https://lokonon-cybersecurity.pages.dev"
+          CONTENT=$(curl --fail --silent --show-error "$SITE/$KEY.txt")
+          test "$CONTENT" = "$KEY"
+
+      - name: Notify IndexNow
+        run: |
+          KEY="8eba072d7698496d9f9f2d01d0465c47"
+          SITE="https://lokonon-cybersecurity.pages.dev/"
+          STATUS=$(curl --silent --show-error \
+            --output /tmp/indexnow-response.txt \
+            --write-out "%{http_code}" \
+            --get "https://api.indexnow.org/indexnow" \
+            --data-urlencode "url=$SITE" \
+            --data-urlencode "key=$KEY")
+
+          echo "IndexNow HTTP status: $STATUS"
+
+          case "$STATUS" in
+            200|202)
+              echo "IndexNow submission accepted."
+              ;;
+            *)
+              cat /tmp/indexnow-response.txt
+              exit 1
+              ;;
+          esac
